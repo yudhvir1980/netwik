@@ -9,12 +9,10 @@
  *   - everything under `estate` is what the ServiceNow instance holds for the
  *     customer company. Do not round these to the design.
  *
- * The instance came with five sites: DC1, LON, NCL, PNQ and the Paris sales
- * office (755 devices, counted on 15 November 2026). On 16 November the
- * console's load built the other 26 by copying a loaded site of the same kind,
- * device for device: 3,084 more, none failed. The counts below were read
- * from the instance after the load, on 16 November 2026, by the console's
- * readiness check. `original` marks the first five.
+ * The instance is built by the separate loader project and described in
+ * docs/instance.md. The counts under `estate` were read from the previous
+ * instance on 16 November 2026. That instance was lost; re-read every count
+ * from the new one (the console's "Check the instance") before quoting it.
  */
 (function () {
   'use strict';
@@ -92,32 +90,31 @@
     }
   ];
 
-  /* lat and lon place the dot. `original` marks the five sites the instance
-     came with; the other 26 were copied from them. */
+  /* lat and lon place the dot. */
   var SITES = [
-    { name: 'London DC1', place: 'Slough, UK', region: 'EMEA', tier: 'T0', lat: 51.51, lon: -0.59, original: true },
+    { name: 'London DC1', place: 'Slough, UK', region: 'EMEA', tier: 'T0', lat: 51.51, lon: -0.59 },
     { name: 'Ashburn DC2', place: 'Virginia, US', region: 'AMER', tier: 'T0', lat: 39.04, lon: -77.49 },
     { name: 'Singapore DC3', place: 'Singapore', region: 'APAC', tier: 'T0', lat: 1.42, lon: 103.9 },
 
-    { name: 'London HQ', place: 'Canary Wharf, UK', region: 'EMEA', tier: 'T1', lat: 51.5, lon: -0.02, original: true },
+    { name: 'London HQ', place: 'Canary Wharf, UK', region: 'EMEA', tier: 'T1', lat: 51.5, lon: -0.02 },
     { name: 'Boston', place: 'Massachusetts, US', region: 'AMER', tier: 'T1', lat: 42.36, lon: -71.06 },
     { name: 'Zurich', place: 'Switzerland', region: 'EMEA', tier: 'T1', lat: 47.38, lon: 8.54 },
     { name: 'Singapore Hub', place: 'Singapore', region: 'APAC', tier: 'T1', lat: 1.29, lon: 103.85 },
 
-    { name: 'Newcastle', place: 'UK', region: 'EMEA', tier: 'T2', lat: 54.98, lon: -1.62, original: true },
+    { name: 'Newcastle', place: 'UK', region: 'EMEA', tier: 'T2', lat: 54.98, lon: -1.62 },
     { name: 'Leeds', place: 'UK', region: 'EMEA', tier: 'T2', lat: 53.8, lon: -1.55 },
     { name: 'Cork', place: 'Ireland', region: 'EMEA', tier: 'T2', lat: 51.9, lon: -8.47 },
     { name: 'Ghent', place: 'Belgium', region: 'EMEA', tier: 'T2', lat: 51.05, lon: 3.72 },
     { name: 'Raleigh', place: 'North Carolina, US', region: 'AMER', tier: 'T2', lat: 35.78, lon: -78.64 },
     { name: 'Indianapolis', place: 'Indiana, US', region: 'AMER', tier: 'T2', lat: 39.77, lon: -86.16 },
-    { name: 'Pune', place: 'India', region: 'APAC', tier: 'T2', lat: 18.52, lon: 73.86, original: true },
+    { name: 'Pune', place: 'India', region: 'APAC', tier: 'T2', lat: 18.52, lon: 73.86 },
     { name: 'Jurong', place: 'Singapore', region: 'APAC', tier: 'T2', lat: 1.33, lon: 103.72 },
 
     { name: 'Oxford', place: 'UK', region: 'EMEA', tier: 'T3', lat: 51.75, lon: -1.26 },
     { name: 'San Diego', place: 'California, US', region: 'AMER', tier: 'T3', lat: 32.72, lon: -117.16 },
     { name: 'Shanghai', place: 'China', region: 'APAC', tier: 'T3', lat: 31.23, lon: 121.47 },
 
-    { name: 'Paris', place: 'France', region: 'EMEA', tier: 'T4', lat: 48.86, lon: 2.35, original: true },
+    { name: 'Paris', place: 'France', region: 'EMEA', tier: 'T4', lat: 48.86, lon: 2.35 },
     { name: 'Madrid', place: 'Spain', region: 'EMEA', tier: 'T4', lat: 40.42, lon: -3.7 },
     { name: 'Milan', place: 'Italy', region: 'EMEA', tier: 'T4', lat: 45.46, lon: 9.19 },
     { name: 'Munich', place: 'Germany', region: 'EMEA', tier: 'T4', lat: 48.14, lon: 11.58 },

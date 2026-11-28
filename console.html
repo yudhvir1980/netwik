@@ -60,72 +60,19 @@
 <div id="authmsg" role="status" style="font-size: 15px; color: #B4513F; min-height: 22px"></div>
 </div>
 
-<div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
-<h2 style="margin: 0; font-weight: 500; font-size: 23px; letter-spacing: -0.03em">Latency measurement</h2>
-<p style="margin: 0; color: #5B6068; font-size: 16px">One real Claude call, to find out how long a representative stage takes against this plan's function duration cap. It spends a fraction of a penny.</p>
-<button id="spike" type="button" class="nk-btn" disabled style="font: inherit; font-weight: 600; background: #0A0A0B; color: #FFFFFF; border: 0; padding: 13px 20px; cursor: pointer; align-self: flex-start; opacity: .4">Run measurement</button>
-</div>
-
 </div>
 </section>
 
 <section style="padding: 44px 28px; border-bottom: 1px solid #E2E4E7; display: flex; flex-direction: column; gap: 16px">
-<h2 style="margin: 0; font-weight: 500; font-size: 23px; letter-spacing: -0.03em">Instance inspection</h2>
-<p style="margin: 0; color: #5B6068; font-size: 16px; max-width: 640px">Reads the ServiceNow instance and compares what is there against what the blueprint says should be there. Costs nothing, writes nothing, and reports which tables the vulnerability flow still has to create.</p>
-<div style="display: flex; flex-wrap: wrap; gap: 12px">
-<button id="inspect" type="button" class="nk-btn" disabled style="font: inherit; font-weight: 600; background: #0A0A0B; color: #FFFFFF; border: 0; padding: 13px 20px; cursor: pointer; opacity: .4">Inspect instance</button>
-<button id="readiness" type="button" class="nk-btn" disabled style="font: inherit; font-weight: 600; background: #0A0A0B; color: #FFFFFF; border: 0; padding: 13px 20px; cursor: pointer; opacity: .4">Check matching readiness</button>
-</div>
-<p style="margin: 0; color: #5B6068; font-size: 16px; max-width: 640px">The second one answers the question the first one raised: do the device records actually carry a software version to match an advisory against, and do the hardware models carry end-of-support dates. Without those, estate matching cannot run.</p>
+<h2 style="margin: 0; font-weight: 500; font-size: 23px; letter-spacing: -0.03em">Is the instance ready?</h2>
+<p style="margin: 0; color: #5B6068; font-size: 16px; max-width: 640px">Reads the ServiceNow instance and compares it with what the loader is meant to build: the volumes, the custom fields the agents query, the seven flow tables, and the software versions the matcher needs. Costs nothing and writes nothing.</p>
+<button id="check" type="button" class="nk-btn" disabled style="font: inherit; font-weight: 600; background: #0A0A0B; color: #FFFFFF; border: 0; padding: 13px 20px; cursor: pointer; align-self: flex-start; opacity: .4">Check the instance</button>
 </section>
 
 <section style="padding: 44px 28px; border-bottom: 1px solid #E2E4E7; display: flex; flex-direction: column; gap: 16px">
 <h2 style="margin: 0; font-weight: 500; font-size: 23px; letter-spacing: -0.03em">Match an advisory <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5B6068; letter-spacing: 0">stage 02</span></h2>
 <p style="margin: 0; color: #5B6068; font-size: 16px; max-width: 640px">Runs a worked advisory against the live estate and shows the funnel: every device in scope, down to the short list that needs action, with the reason each one left the set. Deterministic code, so it costs nothing and gives the same answer every time.</p>
 <button id="match" type="button" class="nk-btn" disabled style="font: inherit; font-weight: 600; background: #0A0A0B; color: #FFFFFF; border: 0; padding: 13px 20px; cursor: pointer; align-self: flex-start; opacity: .4">Match the worked advisory</button>
-</section>
-
-<section style="padding: 44px 28px; border-bottom: 1px solid #E2E4E7; display: flex; flex-direction: column; gap: 18px">
-<h2 style="margin: 0; font-weight: 500; font-size: 23px; letter-spacing: -0.03em">Data repairs</h2>
-<p style="margin: 0; color: #5B6068; font-size: 16px; max-width: 640px">Three gaps the matcher exposed. Preview reads only and changes nothing. Apply writes to the instance, and needs <code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px">SERVICENOW_WRITE_ENABLED</code> set to true. Only a fixed allow-list of fields can ever be written.</p>
-
-<div id="writehint" role="status" style="color: #B4513F; font-size: 15px"></div>
-
-<div style="border: 1px solid #E2E4E7; display: flex; flex-direction: column">
-<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 18px 22px; border-bottom: 1px solid #E2E4E7">
-<div style="flex: 1 1 320px; min-width: 0"><strong style="font-weight: 600">Exposure</strong><br><span style="color: #5B6068; font-size: 15px">Set internet-facing true only for devices that terminate an internet transport.</span></div>
-<div style="display: flex; gap: 8px"><button data-fix="exposure" data-mode="preview" type="button" class="nk-fixbtn" disabled style="font: inherit; font-size: 15px; background: #FFFFFF; color: #0A0A0B; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Preview</button><button data-fix="exposure" data-mode="apply" type="button" class="nk-fixbtn" disabled style="font: inherit; font-size: 15px; font-weight: 600; background: #0A0A0B; color: #FFFFFF; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Apply</button></div>
-</div>
-<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 18px 22px; border-bottom: 1px solid #E2E4E7">
-<div style="flex: 1 1 320px; min-width: 0"><strong style="font-weight: 600">Lifecycle dates</strong><br><span style="color: #5B6068; font-size: 15px">End of sale and end of support on the models the estate uses. Illustrative dates, not real vendor data.</span></div>
-<div style="display: flex; gap: 8px"><button data-fix="lifecycle" data-mode="preview" type="button" class="nk-fixbtn" disabled style="font: inherit; font-size: 15px; background: #FFFFFF; color: #0A0A0B; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Preview</button><button data-fix="lifecycle" data-mode="apply" type="button" class="nk-fixbtn" disabled style="font: inherit; font-size: 15px; font-weight: 600; background: #0A0A0B; color: #FFFFFF; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Apply</button></div>
-</div>
-<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 18px 22px">
-<div style="flex: 1 1 320px; min-width: 0"><strong style="font-weight: 600">Controller versions</strong><br><span style="color: #5B6068; font-size: 15px">Give the wireless controllers a software version so they stop being invisible to matching.</span></div>
-<div style="display: flex; gap: 8px"><button data-fix="controllers" data-mode="preview" type="button" class="nk-fixbtn" disabled style="font: inherit; font-size: 15px; background: #FFFFFF; color: #0A0A0B; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Preview</button><button data-fix="controllers" data-mode="apply" type="button" class="nk-fixbtn" disabled style="font: inherit; font-size: 15px; font-weight: 600; background: #0A0A0B; color: #FFFFFF; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Apply</button></div>
-</div>
-</div>
-</section>
-
-<section style="padding: 44px 28px; border-bottom: 1px solid #E2E4E7; display: flex; flex-direction: column; gap: 16px">
-<h2 style="margin: 0; font-weight: 500; font-size: 23px; letter-spacing: -0.03em">Load the remaining sites</h2>
-<p style="margin: 0; color: #5B6068; font-size: 16px; max-width: 640px">The instance holds five of the 31 sites. This builds the other 26 by copying a loaded site of the same kind, device for device, about 3,000 records in all. Preview reads only. Load writes to the instance in small batches, needs <code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px">SERVICENOW_WRITE_ENABLED</code> set to true, and can be stopped and started again: a device that already exists is skipped. It does not load WAN lines, relationships, business services or ticket history.</p>
-<div id="loadhint" role="status" style="color: #B4513F; font-size: 15px"></div>
-<div style="display: flex; flex-wrap: wrap; gap: 12px">
-<button id="load-preview" type="button" class="nk-loadbtn" data-mode="preview" disabled style="font: inherit; font-size: 15px; background: #FFFFFF; color: #0A0A0B; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Preview</button>
-<button id="load-apply" type="button" class="nk-loadbtn" data-mode="apply" disabled style="font: inherit; font-size: 15px; font-weight: 600; background: #0A0A0B; color: #FFFFFF; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Load the sites</button>
-<button id="lines-show" type="button" class="nk-linesbtn" disabled style="font: inherit; font-size: 15px; background: #FFFFFF; color: #0A0A0B; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Show the WAN lines</button>
-</div>
-</section>
-
-<section style="padding: 44px 28px; border-bottom: 1px solid #E2E4E7; display: flex; flex-direction: column; gap: 16px">
-<h2 style="margin: 0; font-weight: 500; font-size: 23px; letter-spacing: -0.03em">Create the flow tables <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5B6068; letter-spacing: 0">stage 00</span></h2>
-<p style="margin: 0; color: #5B6068; font-size: 16px; max-width: 640px">Seven tables and seventy-four columns for the vulnerability flow, including the run record that doubles as the audit trail. Create-only and idempotent: anything already there is left untouched. Needs <code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px">SERVICENOW_SCHEMA_ENABLED</code>, which is a separate switch from the one that allows record updates.</p>
-<div id="schemahint" role="status" style="color: #B4513F; font-size: 15px"></div>
-<div style="display: flex; flex-wrap: wrap; gap: 12px">
-<button id="schema-preview" type="button" class="nk-schemabtn" data-mode="preview" disabled style="font: inherit; font-size: 15px; background: #FFFFFF; color: #0A0A0B; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Preview</button>
-<button id="schema-apply" type="button" class="nk-schemabtn" data-mode="apply" disabled style="font: inherit; font-size: 15px; font-weight: 600; background: #0A0A0B; color: #FFFFFF; border: 1px solid #0A0A0B; padding: 9px 15px; cursor: pointer; opacity: .4">Create</button>
-</div>
 </section>
 
 <section style="padding: 44px 28px; border-bottom: 1px solid #E2E4E7; display: flex; flex-direction: column; gap: 16px">
@@ -142,8 +89,9 @@
 </section>
 
 <section style="padding: 44px 28px 72px">
-<p style="margin: 0; color: #5B6068; font-size: 16px; max-width: 640px">Nothing else is wired up yet. The vulnerability management flow is specified in the project documents and is built outward from here, starting with a read-only ServiceNow client.</p>
+<p style="margin: 0; color: #5B6068; font-size: 16px; max-width: 640px">Nothing else is wired up yet. The ServiceNow instance is built and kept by a separate loader project; this console only reads it, and writes agent runs to the seven flow tables.</p>
 </section>
+
 
 </main>
 

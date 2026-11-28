@@ -1,0 +1,167 @@
+/* Is the instance ready for the agents?
+
+   One read-only check against what the loader project promises to build,
+   as written down in docs/instance.md. It answers three questions:
+
+     1. Is everything there, in roughly the volume expected?
+     2. Are the custom fields the agents query actually defined? ServiceNow
+        ignores an unknown field in a query and matches every row, so a missing
+        field would not fail, it would quietly return the wrong answer.
+     3. Is the data the matcher relies on in place: a software version on every
+        device, and internet facing set only on edges and firewalls?
+
+   Expected counts are targets, not assertions. Within half to double is fine;
+   zero, or missing, is the signal worth seeing.
+
+   Reads only. Costs nothing. Needs a session. */
+
+import { requireSession, unauthorised } from '../lib/auth.js';
+import { sendJson, methodOf } from '../lib/http.js';
+import {
+  countRecords, probeTable, probeField, mapLimited, instanceHost, configProblem,
+  ServiceNowError, ConfigError
+} from '../lib/servicenow.js';
+import { findCustomer } from '../lib/matcher.js';
+import { TABLE_NAMES } from '../lib/vuln-schema.js';
+
+/* [group, label, table, query or null, expected]. A query beginning with
+   "CUSTOMER" is scoped to the customer company. */
+const COUNTS = [
+  ['Foundation', 'Locations', 'cmn_location', null, 127],
+  ['Foundation', 'People', 'sys_user', 'user_nameSTARTSWITHvls.^ORuser_nameSTARTSWITHnetwik.', 847],
+  ['Foundation', 'Groups', 'sys_user_group', 'nameSTARTSWITHVLS-^ORnameSTARTSWITHNetwik-^ORnameSTARTSWITHVendor-^ORnameSTARTSWITHCAB-', 34],
+
+  ['Estate', 'Network devices', 'cmdb_ci_netgear', 'CUSTOMER', 3856],
+  ['Estate', 'Access points', 'cmdb_ci_wap_network', 'CUSTOMER', 3290],
+  ['Estate', 'Switches', 'cmdb_ci_ip_switch', 'CUSTOMER', 426],
+  ['Estate', 'SD-WAN edges', 'cmdb_ci_ip_router', 'CUSTOMER', 53],
+  ['Estate', 'Firewalls', 'cmdb_ci_ip_firewall', 'CUSTOMER', 42],
+  ['Estate', 'Wireless controllers', 'cmdb_ci_netgear', 'CUSTOMER^nameLIKEWLC', 36],
+  ['Estate', 'WAN circuits', 'u_cmdb_ci_circuit', null, 68],
+  ['Estate', 'Hardware models', 'cmdb_hardware_product_model', 'u_device_familyISNOTEMPTY', 23],
+  ['Estate', 'Relationships', 'cmdb_rel_ci', null, 7300],
+
+  ['Services', 'Business services', 'cmdb_ci_service_business', 'nameSTARTSWITHVLS ', 31],
+  ['Services', 'Technical services', 'cmdb_ci_service_technical', 'nameSTARTSWITHVLS ', 4],
+  ['Services', 'Service offerings', 'service_offering', 'nameSTARTSWITHVLS ', 12],
+  ['Services', 'SLA definitions', 'contract_sla', null, 8],
+
+  ['History', 'Incidents', 'incident', 'correlation_idSTARTSWITHVLS-HIST-INC', 4500],
+  ['History', 'Changes', 'change_request', 'correlation_idSTARTSWITHVLS-HIST-CHG', 1500],
+  ['History', 'Problems', 'problem', 'correlation_idSTARTSWITHVLS-HIST-PRB', 7],
+  ['History', 'Outages', 'cmdb_ci_outage', null, 640],
+
+  ['Operations', 'Capacity metrics', 'u_capacity_metric', null, 175000],
+  ['Operations', 'Monitoring events', 'u_monitoring_event', null, 16700],
+  ['Operations', 'Demo advisories', 'u_network_vulnerability', null, 8],
+  ['Operations', 'Advisory to device links', 'u_network_vulnerability_ci', null, 455],
+  ['Operations', 'Release waves', 'u_network_release', null, 8],
+  ['Operations', 'Knowledge articles', 'kb_knowledge', null, 22]
+];
+
+const FIELDS = [
+  ['cmn_location', 'u_site_code'],
+  ['cmn_location', 'u_site_tier'],
+  ['cmn_location', 'u_gxp'],
+  ['cmdb_ci', 'u_site_code'],
+  ['cmdb_ci', 'u_device_role'],
+  ['cmdb_ci', 'u_software_version'],
+  ['cmdb_hardware_product_model', 'u_device_family'],
+  ['cmdb_hardware_product_model', 'u_end_of_sale'],
+  ['cmdb_hardware_product_model', 'u_end_of_support']
+];
+
+function verdictFor(count, expected) {
+  if (count === null) return 'not readable';
+  if (count === 0) return 'empty';
+  const ratio = count / expected;
+  return ratio >= 0.5 && ratio <= 2 ? 'as expected' : 'unexpected volume';
+}
+
+export default async function handler(req, res) {
+  if (methodOf(req) !== 'POST') { sendJson(res, 405, { error: 'Use POST.' }); return; }
+  const session = requireSession(req);
+  if (!session) { unauthorised(res); return; }
+
+  const problem = configProblem();
+  if (problem) { sendJson(res, 503, { error: problem }); return; }
+
+  const started = Date.now();
+
+  try {
+    const customer = await findCustomer();
+    const needsAttention = [];
+    if (!customer) needsAttention.push('No company named like "Veridian" was found.');
+    const scope = customer ? 'company=' + customer.sys_id : null;
+
+    const counts = await mapLimited(COUNTS, 6, async function (entry) {
+      const row = { group: entry[0], what: entry[1], table: entry[2], expected: entry[4] };
+      let query = entry[3];
+      if (query && query.indexOf('CUSTOMER') === 0) {
+        if (!scope) { row.verdict = 'no customer'; return row; }
+        query = scope + query.slice('CUSTOMER'.length);
+      }
+      try {
+        row.count = await countRecords(entry[2], { query: query || undefined });
+      } catch (error) {
+        row.count = null;
+        row.note = error && error.message ? error.message : 'could not count';
+      }
+      row.verdict = verdictFor(row.count, entry[4]);
+      return row;
+    });
+    counts.forEach(function (row) {
+      if (row.verdict !== 'as expected') {
+        needsAttention.push(row.what + ' (' + row.table + '): ' + row.verdict
+          + (row.count !== null && row.count !== undefined ? ', ' + row.count + ' against about ' + row.expected : ''));
+      }
+    });
+
+    const fields = await mapLimited(FIELDS, 4, function (entry) {
+      return probeField(entry[0], entry[1]);
+    });
+    fields.forEach(function (f) {
+      if (f.present === false) needsAttention.push('Field ' + f.table + '.' + f.field + ' is not defined.');
+    });
+
+    const flowTables = await mapLimited(TABLE_NAMES, 4, probeTable);
+    flowTables.forEach(function (t) {
+      if (t.exists !== true) needsAttention.push('Flow table ' + t.table + ' is missing.');
+    });
+
+    /* What the matcher depends on. */
+    let data = null;
+    if (scope) {
+      const total = await countRecords('cmdb_ci_netgear', { query: scope });
+      const withVersion = await countRecords('cmdb_ci_netgear', { query: scope + '^firmware_versionISNOTEMPTY' });
+      const exposedInside = await countRecords('cmdb_ci_netgear', {
+        query: scope + '^internet_facing=true^sys_class_name!=cmdb_ci_ip_router^sys_class_name!=cmdb_ci_ip_firewall'
+      });
+      data = { devices: total, withVersion: withVersion, internetFacingButShouldNotBe: exposedInside };
+      if (total && withVersion < total) {
+        needsAttention.push((total - withVersion) + ' of ' + total + ' devices have no firmware_version, so the matcher cannot see them.');
+      }
+      if (exposedInside) {
+        needsAttention.push(exposedInside + ' devices other than edges and firewalls are marked internet facing.');
+      }
+    }
+
+    sendJson(res, 200, {
+      ok: true,
+      ready: needsAttention.length === 0,
+      instance: instanceHost(),
+      checkedBy: session.u,
+      elapsedMs: Date.now() - started,
+      customer: customer ? { name: customer.name } : null,
+      needsAttention: needsAttention,
+      counts: counts,
+      customFields: fields,
+      flowTables: flowTables.map(function (t) { return { table: t.table, exists: t.exists, rows: t.count }; }),
+      matcherData: data
+    });
+  } catch (error) {
+    if (error instanceof ConfigError) { sendJson(res, 503, { error: error.message }); return; }
+    if (error instanceof ServiceNowError) { sendJson(res, 502, { error: error.message, detail: error.detail }); return; }
+    sendJson(res, 500, { error: 'Check failed: ' + (error && error.message ? error.message : 'unknown') });
+  }
+}

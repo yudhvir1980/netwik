@@ -324,7 +324,6 @@ a:hover { color: #0B7A58; }
 .nk-cu-dot { cursor: pointer; transition: opacity .2s ease; }
 .nk-cu-dot circle { transition: r .15s ease; }
 .nk-cu-sitecard { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px 28px; padding: 20px 22px; border-top: 1px solid var(--line); min-height: 64px; }
-.nk-cu-ring { display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: -1px; border: 1.5px solid var(--ink); border-radius: 50%; }
 .nk-cu-sitelist { margin-top: 32px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 32px; }
 .nk-cu-site { font: inherit; font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 11px; border: 1px solid var(--line); background: #FFFFFF; color: var(--ink); cursor: pointer; transition: background .2s ease, opacity .2s ease; }
 .nk-cu-site:hover { background: #F4F5F6; }
