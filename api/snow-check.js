@@ -257,6 +257,12 @@ export default async function handler(req, res) {
       const doubled = (await groupCounts('cmdb_ci_netgear', { query: scope + '^' + DUP_QUERY, groupBy: 'u_site_code' }))
         .map(function (g) { return g.keys.u_site_code; }).filter(Boolean).sort();
       const DUP = doubled.length ? DUP_QUERY : null;
+      /* Every condition of a dot-walked query needs the prefix: ServiceNow
+         reads an unprefixed one against the outer table, finds no such field
+         and ignores it. */
+      const via = function (field) {
+        return DUP_QUERY.split('^').map(function (t) { return field + '.' + t; }).join('^');
+      };
 
       const clean = async function (table, query) {
         const all = await countRecords(table, { query: query });
@@ -301,11 +307,13 @@ export default async function handler(req, res) {
           capacityReadings: await countRecords('u_capacity_metric', {})
         },
         pointingAtDuplicates: DUP ? {
-          relationships: await countRecords('cmdb_rel_ci', { query: 'parent.' + DUP + '^ORchild.' + DUP }),
-          advisoryLinks: await countRecords('u_network_vulnerability_ci', { query: 'u_ci.' + DUP }),
-          capacityReadings: await countRecords('u_capacity_metric', { query: 'u_ci.' + DUP }),
-          monitoringEvents: await countRecords('u_monitoring_event', { query: 'u_node.' + DUP }),
-          incidents: await countRecords('incident', { query: 'cmdb_ci.' + DUP })
+          relationshipsAsParent: await countRecords('cmdb_rel_ci', { query: via('parent') }),
+          relationshipsAsChild: await countRecords('cmdb_rel_ci', { query: via('child') }),
+          advisoryLinks: await countRecords('u_network_vulnerability_ci', { query: via('u_ci') }),
+          capacityReadings: await countRecords('u_capacity_metric', { query: via('u_ci') }),
+          monitoringEvents: await countRecords('u_monitoring_event', { query: via('u_node') }),
+          incidents: await countRecords('incident', { query: via('cmdb_ci') }),
+          changes: await countRecords('change_request', { query: via('cmdb_ci') })
         } : null,
         duplicateNameExamples: DUP ? (await getRecords('cmdb_ci_netgear', { query: scope + '^' + DUP, fields: ['name'], limit: 5 }))
           .map(function (r) { return r.name; }) : []
