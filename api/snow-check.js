@@ -26,7 +26,7 @@
 import { requireSession, unauthorised } from '../lib/auth.js';
 import { sendJson, methodOf } from '../lib/http.js';
 import {
-  countRecords, groupCounts, probeTable, probeField, mapLimited, instanceHost, configProblem,
+  countRecords, groupCounts, getRecords, probeTable, probeField, mapLimited, instanceHost, configProblem,
   ServiceNowError, ConfigError
 } from '../lib/servicenow.js';
 import { findCustomer } from '../lib/matcher.js';
@@ -202,6 +202,24 @@ export default async function handler(req, res) {
         }
         return row;
       });
+      /* For a site over its design, how the names begin and when the records
+         were made, so a second copy can be told from the first. */
+      const over = sites.filter(function (row) { return row.design && row.ap > row.design.ap; });
+      await mapLimited(over, 3, async function (row) {
+        const recs = await getRecords('cmdb_ci_netgear', {
+          query: scope + '^u_site_code=' + row.site, fields: ['name', 'sys_created_on', 'comments'], limit: 2000
+        });
+        const groups = {};
+        recs.forEach(function (rec) {
+          const name = String(rec.name || '');
+          const key = name.split('-')[0] + '- created ' + String(rec.sys_created_on || '').slice(0, 13) + 'h';
+          if (!groups[key]) groups[key] = { count: 0, example: name, comments: String(rec.comments || '').slice(0, 80) };
+          groups[key].count++;
+        });
+        row.copies = groups;
+        return null;
+      });
+
       Object.keys(SITE_TIER).forEach(function (code) {
         if (!bySite[code]) needsAttention.push('No devices at ' + code + '.');
       });
