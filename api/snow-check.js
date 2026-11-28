@@ -243,14 +243,27 @@ export default async function handler(req, res) {
       if (sameSerial.length) needsAttention.push(sameSerial.length + ' serial numbers are used more than once.');
     }
 
-    /* The numbers the public pages quote, counted without the marked copies,
-       plus how many records elsewhere point at a copy. */
+    /* The numbers the public pages quote.
+
+       The old console's site copy marked every record it made. At most sites
+       the loader later adopted those copies, because their names match its
+       own, so a marked record is only a duplicate where the same site ALSO
+       holds the loader's unmarked records. Those duplicates are left out of
+       every count below, and counted separately so they can be deleted. */
     let estate = null;
     if (scope) {
+      const allBySite = await groupCounts('cmdb_ci_netgear', { query: scope, groupBy: 'u_site_code' });
+      const markedBySite = await groupCounts('cmdb_ci_netgear', { query: scope + '^' + MARKED, groupBy: 'u_site_code' });
+      const doubled = markedBySite.filter(function (m) {
+        const all = allBySite.filter(function (a) { return a.keys.u_site_code === m.keys.u_site_code; })[0];
+        return all && all.count > m.count;
+      }).map(function (m) { return m.keys.u_site_code; }).filter(Boolean);
+      const DUP = doubled.length ? MARKED + '^u_site_codeIN' + doubled.join(',') : null;
+
       const clean = async function (table, query) {
         const all = await countRecords(table, { query: query });
-        const marked = await countRecords(table, { query: query + '^' + MARKED });
-        return { count: (all || 0) - (marked || 0), marked: marked || 0 };
+        const dup = DUP ? await countRecords(table, { query: query + '^' + DUP }) : 0;
+        return { count: (all || 0) - (dup || 0), duplicates: dup || 0 };
       };
       const kinds = {};
       await mapLimited(Object.keys(CLASS_KEY), 4, async function (table) {
@@ -258,32 +271,29 @@ export default async function handler(req, res) {
         return null;
       });
       const four = 'sys_class_nameINcmdb_ci_wap_network,cmdb_ci_ip_switch,cmdb_ci_ip_router,cmdb_ci_ip_firewall';
-      const makersAll = await groupCounts('cmdb_ci_netgear', { query: scope + '^' + four, groupBy: 'manufacturer' });
-      const makersMarked = await groupCounts('cmdb_ci_netgear', { query: scope + '^' + four + '^' + MARKED, groupBy: 'manufacturer' });
+      const minus = async function (groupBy) {
+        const all = await groupCounts('cmdb_ci_netgear', { query: scope + '^' + four, groupBy: groupBy });
+        const dup = DUP ? await groupCounts('cmdb_ci_netgear', { query: scope + '^' + four + '^' + DUP, groupBy: groupBy }) : [];
+        return all.map(function (g) {
+          const d = dup.filter(function (x) { return x.keys[groupBy] === g.keys[groupBy]; })[0];
+          return { key: g.keys[groupBy], count: g.count - (d ? d.count : 0) };
+        }).filter(function (g) { return g.key && g.count > 0; });
+      };
+      const makerRows = await minus('manufacturer');
       const makerNames = {};
-      const makerIds = makersAll.map(function (g) { return g.keys.manufacturer; }).filter(Boolean);
-      if (makerIds.length) {
-        (await getRecords('core_company', { query: 'sys_idIN' + makerIds.join(','), fields: ['sys_id', 'name'], limit: 20 }))
+      if (makerRows.length) {
+        (await getRecords('core_company', { query: 'sys_idIN' + makerRows.map(function (m) { return m.key; }).join(','), fields: ['sys_id', 'name'], limit: 20 }))
           .forEach(function (c) { makerNames[c.sys_id] = c.name; });
       }
-      const makers = makersAll.map(function (g) {
-        const m = makersMarked.filter(function (x) { return x.keys.manufacturer === g.keys.manufacturer; })[0];
-        return { name: makerNames[g.keys.manufacturer] || g.keys.manufacturer || '(none)', count: g.count - (m ? m.count : 0) };
-      });
-      const modelsAll = await groupCounts('cmdb_ci_netgear', { query: scope + '^' + four, groupBy: 'model_id' });
-      const modelsMarked = await groupCounts('cmdb_ci_netgear', { query: scope + '^' + four + '^' + MARKED, groupBy: 'model_id' });
-      const modelsUsed = modelsAll.filter(function (g) {
-        const m = modelsMarked.filter(function (x) { return x.keys.model_id === g.keys.model_id; })[0];
-        return g.keys.model_id && g.count - (m ? m.count : 0) > 0;
-      }).length;
       estate = {
+        doubledSites: doubled,
         kinds: kinds,
         fourKinds: kinds.ap.count + kinds.switch.count + kinds.edge.count + kinds.firewall.count,
         controllers: await clean('cmdb_ci_netgear', scope + '^nameLIKEWLC'),
         allNetworkDevices: await clean('cmdb_ci_netgear', scope),
         internetFacing: await clean('cmdb_ci_netgear', scope + '^' + four + '^internet_facing=true'),
-        makers: makers,
-        modelsUsed: modelsUsed,
+        makers: makerRows.map(function (m) { return { name: makerNames[m.key] || m.key, count: m.count }; }),
+        modelsUsed: (await minus('model_id')).length,
         circuits: await countRecords('u_cmdb_ci_circuit', {}),
         history: {
           incidents: await countRecords('incident', { query: 'correlation_idSTARTSWITHVLS-HIST-INC' }),
@@ -292,18 +302,20 @@ export default async function handler(req, res) {
           outages: await countRecords('cmdb_ci_outage', { query: 'cmdb_ci.nameSTARTSWITHVLS ' }),
           capacityReadings: await countRecords('u_capacity_metric', {})
         },
-        pointingAtCopies: {
-          relationships: await countRecords('cmdb_rel_ci', { query: 'parent.' + MARKED + '^ORchild.' + MARKED }),
-          advisoryLinks: await countRecords('u_network_vulnerability_ci', { query: 'u_ci.' + MARKED }),
-          capacityReadings: await countRecords('u_capacity_metric', { query: 'u_ci.' + MARKED }),
-          locations: await countRecords('cmn_location', { query: MARKED }),
-          groups: await countRecords('sys_user_group', { query: 'descriptionSTARTSWITH' + MARKER }),
-          models: await countRecords('cmdb_hardware_product_model', { query: MARKED })
-        }
+        pointingAtDuplicates: DUP ? {
+          relationships: await countRecords('cmdb_rel_ci', { query: 'parent.' + DUP + '^ORchild.' + DUP }),
+          advisoryLinks: await countRecords('u_network_vulnerability_ci', { query: 'u_ci.' + DUP }),
+          capacityReadings: await countRecords('u_capacity_metric', { query: 'u_ci.' + DUP }),
+          monitoringEvents: await countRecords('u_monitoring_event', { query: 'u_node.' + DUP }),
+          incidents: await countRecords('incident', { query: 'cmdb_ci.' + DUP })
+        } : null,
+        duplicateNameExamples: DUP ? (await getRecords('cmdb_ci_netgear', { query: scope + '^' + DUP, fields: ['name'], limit: 5 }))
+          .map(function (r) { return r.name; }) : []
       };
-      if (estate.allNetworkDevices.marked) {
-        needsAttention.unshift(estate.allNetworkDevices.marked + ' devices are copies made by the old console site load (comments start "'
-          + MARKER + '"). Delete them in the instance; the counts under estate leave them out.');
+      if (estate.allNetworkDevices.duplicates) {
+        needsAttention.unshift(estate.allNetworkDevices.duplicates + ' devices at ' + doubled.join(', ')
+          + ' are second copies: their comments start "' + MARKER + '" and the same site also holds the loader\'s own records. '
+          + 'The counts under estate leave them out.');
       }
     }
 
