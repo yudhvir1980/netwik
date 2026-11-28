@@ -10,15 +10,23 @@
      3. Is the data the matcher relies on in place: a software version on every
         device, and internet facing set only on edges and firewalls?
 
+   4. Does every site hold what its design says? Access points and switches
+      are counted per site and compared with the loader's design for that
+      kind of site, and device names and serial numbers are checked for
+      duplicates, so a site loaded twice shows up rather than inflating
+      every number the public pages quote.
+
    Expected counts are targets, not assertions. Within half to double is fine;
-   zero, or missing, is the signal worth seeing.
+   zero, or missing, is the signal worth seeing. A count with no expected
+   value is the whole table, including the developer instance's own samples,
+   and is shown for information only.
 
    Reads only. Costs nothing. Needs a session. */
 
 import { requireSession, unauthorised } from '../lib/auth.js';
 import { sendJson, methodOf } from '../lib/http.js';
 import {
-  countRecords, probeTable, probeField, mapLimited, instanceHost, configProblem,
+  countRecords, groupCounts, probeTable, probeField, mapLimited, instanceHost, configProblem,
   ServiceNowError, ConfigError
 } from '../lib/servicenow.js';
 import { findCustomer } from '../lib/matcher.js';
@@ -27,7 +35,7 @@ import { TABLE_NAMES } from '../lib/vuln-schema.js';
 /* [group, label, table, query or null, expected]. A query beginning with
    "CUSTOMER" is scoped to the customer company. */
 const COUNTS = [
-  ['Foundation', 'Locations', 'cmn_location', null, 127],
+  ['Foundation', 'Locations', 'cmn_location', 'nameSTARTSWITHVLS ', 127],
   ['Foundation', 'People', 'sys_user', 'user_nameSTARTSWITHvls.^ORuser_nameSTARTSWITHnetwik.', 847],
   ['Foundation', 'Groups', 'sys_user_group', 'nameSTARTSWITHVLS-^ORnameSTARTSWITHNetwik-^ORnameSTARTSWITHVendor-^ORnameSTARTSWITHCAB-', 34],
 
@@ -44,20 +52,43 @@ const COUNTS = [
   ['Services', 'Business services', 'cmdb_ci_service_business', 'nameSTARTSWITHVLS ', 31],
   ['Services', 'Technical services', 'cmdb_ci_service_technical', 'nameSTARTSWITHVLS ', 4],
   ['Services', 'Service offerings', 'service_offering', 'nameSTARTSWITHVLS ', 12],
-  ['Services', 'SLA definitions', 'contract_sla', null, 8],
+  ['Services', 'SLA definitions', 'contract_sla', null, null],
 
   ['History', 'Incidents', 'incident', 'correlation_idSTARTSWITHVLS-HIST-INC', 4500],
   ['History', 'Changes', 'change_request', 'correlation_idSTARTSWITHVLS-HIST-CHG', 1500],
   ['History', 'Problems', 'problem', 'correlation_idSTARTSWITHVLS-HIST-PRB', 7],
-  ['History', 'Outages', 'cmdb_ci_outage', null, 640],
+  ['History', 'Outages', 'cmdb_ci_outage', 'cmdb_ci.nameSTARTSWITHVLS ', 640],
 
   ['Operations', 'Capacity metrics', 'u_capacity_metric', null, 175000],
   ['Operations', 'Monitoring events', 'u_monitoring_event', null, 16700],
   ['Operations', 'Demo advisories', 'u_network_vulnerability', null, 8],
   ['Operations', 'Advisory to device links', 'u_network_vulnerability_ci', null, 455],
   ['Operations', 'Release waves', 'u_network_release', null, 8],
-  ['Operations', 'Knowledge articles', 'kb_knowledge', null, 22]
+  ['Operations', 'Knowledge articles', 'kb_knowledge', null, null]
 ];
+
+/* The loader's design, per kind of site: access points and switches. Edges
+   and firewalls vary by site (legacy and dual-edge offices), so they are
+   counted but not compared. Kept in step with the loader's 03_cmdb.py. */
+const SITE_TIER = {
+  DC1: 'T0', DC2: 'T0', DC3: 'T0',
+  LON: 'T1', BOS: 'T1', ZRH: 'T1', SIN: 'T1',
+  NCL: 'T2', GNT: 'T2', RAL: 'T2', PNQ: 'T2', JUR: 'T2', LDS: 'T2', ORK: 'T2', IND: 'T2',
+  OXF: 'T3', SAN: 'T3', SHA: 'T3',
+  PAR: 'T4', MAD: 'T4', MIL: 'T4', MUC: 'T4', WAW: 'T4', DXB: 'T4', JNB: 'T4',
+  TOR: 'T4', MEX: 'T4', SAO: 'T4', SYD: 'T4', TYO: 'T4', BOM: 'T4'
+};
+const DESIGN = {
+  T0: { ap: 0, switch: 2 },
+  T1: { ap: 400, switch: 48 },
+  T2: { ap: 120, switch: 17 },
+  T3: { ap: 200, switch: 22 },
+  T4: { ap: 10, switch: 2 }
+};
+const CLASS_KEY = {
+  cmdb_ci_wap_network: 'ap', cmdb_ci_ip_switch: 'switch', cmdb_ci_ip_router: 'edge',
+  cmdb_ci_ip_firewall: 'firewall'
+};
 
 const FIELDS = [
   ['cmn_location', 'u_site_code'],
@@ -73,6 +104,7 @@ const FIELDS = [
 
 function verdictFor(count, expected) {
   if (count === null) return 'not readable';
+  if (expected === null) return 'for information';
   if (count === 0) return 'empty';
   const ratio = count / expected;
   return ratio >= 0.5 && ratio <= 2 ? 'as expected' : 'unexpected volume';
@@ -111,7 +143,7 @@ export default async function handler(req, res) {
       return row;
     });
     counts.forEach(function (row) {
-      if (row.verdict !== 'as expected') {
+      if (row.verdict !== 'as expected' && row.verdict !== 'for information') {
         needsAttention.push(row.what + ' (' + row.table + '): ' + row.verdict
           + (row.count !== null && row.count !== undefined ? ', ' + row.count + ' against about ' + row.expected : ''));
       }
@@ -146,6 +178,48 @@ export default async function handler(req, res) {
       }
     }
 
+    /* Per site, against the design, and duplicates. */
+    let sites = null;
+    let duplicates = null;
+    if (scope) {
+      const grouped = await groupCounts('cmdb_ci_netgear', { query: scope, groupBy: 'u_site_code,sys_class_name' });
+      const bySite = {};
+      grouped.forEach(function (g) {
+        const code = g.keys.u_site_code || '(none)';
+        if (!bySite[code]) bySite[code] = { site: code, tier: SITE_TIER[code] || null, ap: 0, switch: 0, edge: 0, firewall: 0, other: 0, total: 0 };
+        bySite[code][CLASS_KEY[g.keys.sys_class_name] || 'other'] += g.count;
+        bySite[code].total += g.count;
+      });
+      sites = Object.keys(bySite).sort().map(function (code) {
+        const row = bySite[code];
+        const design = row.tier ? DESIGN[row.tier] : null;
+        if (!design) {
+          needsAttention.push('Devices with site code ' + code + ', which is not one of the 31 sites: ' + row.total + '.');
+        } else if (row.ap !== design.ap || row.switch !== design.switch) {
+          row.design = design;
+          needsAttention.push(code + ' (' + row.tier + '): ' + row.ap + ' access points and ' + row.switch
+            + ' switches, against a design of ' + design.ap + ' and ' + design.switch + '.');
+        }
+        return row;
+      });
+      Object.keys(SITE_TIER).forEach(function (code) {
+        if (!bySite[code]) needsAttention.push('No devices at ' + code + '.');
+      });
+
+      const sameName = await groupCounts('cmdb_ci_netgear', { query: scope, groupBy: 'name', having: 'count^name^>^1' });
+      const sameSerial = await groupCounts('cmdb_ci_netgear', {
+        query: scope + '^serial_numberISNOTEMPTY', groupBy: 'serial_number', having: 'count^serial_number^>^1'
+      });
+      duplicates = {
+        names: sameName.length,
+        nameExamples: sameName.slice(0, 10).map(function (g) { return g.keys.name + ' x' + g.count; }),
+        serials: sameSerial.length,
+        serialExamples: sameSerial.slice(0, 10).map(function (g) { return g.keys.serial_number + ' x' + g.count; })
+      };
+      if (sameName.length) needsAttention.push(sameName.length + ' device names are used more than once.');
+      if (sameSerial.length) needsAttention.push(sameSerial.length + ' serial numbers are used more than once.');
+    }
+
     sendJson(res, 200, {
       ok: true,
       ready: needsAttention.length === 0,
@@ -157,7 +231,9 @@ export default async function handler(req, res) {
       counts: counts,
       customFields: fields,
       flowTables: flowTables.map(function (t) { return { table: t.table, exists: t.exists, rows: t.count }; }),
-      matcherData: data
+      matcherData: data,
+      sites: sites,
+      duplicates: duplicates
     });
   } catch (error) {
     if (error instanceof ConfigError) { sendJson(res, 503, { error: error.message }); return; }
