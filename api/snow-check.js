@@ -247,18 +247,16 @@ export default async function handler(req, res) {
 
        The old console's site copy marked every record it made. At most sites
        the loader later adopted those copies, because their names match its
-       own, so a marked record is only a duplicate where the same site ALSO
-       holds the loader's unmarked records. Those duplicates are left out of
-       every count below, and counted separately so they can be deleted. */
+       own (EU-, US-, AS-). A marked device under any other prefix is one the
+       loader could not recognise, so it built its own beside it: those are
+       the duplicates. They are left out of every count below, and counted
+       separately, with whatever points at them. */
     let estate = null;
     if (scope) {
-      const allBySite = await groupCounts('cmdb_ci_netgear', { query: scope, groupBy: 'u_site_code' });
-      const markedBySite = await groupCounts('cmdb_ci_netgear', { query: scope + '^' + MARKED, groupBy: 'u_site_code' });
-      const doubled = markedBySite.filter(function (m) {
-        const all = allBySite.filter(function (a) { return a.keys.u_site_code === m.keys.u_site_code; })[0];
-        return all && all.count > m.count;
-      }).map(function (m) { return m.keys.u_site_code; }).filter(Boolean);
-      const DUP = doubled.length ? MARKED + '^u_site_codeIN' + doubled.join(',') : null;
+      const DUP_QUERY = MARKED + '^nameNOT LIKEEU-^nameNOT LIKEUS-^nameNOT LIKEAS-';
+      const doubled = (await groupCounts('cmdb_ci_netgear', { query: scope + '^' + DUP_QUERY, groupBy: 'u_site_code' }))
+        .map(function (g) { return g.keys.u_site_code; }).filter(Boolean).sort();
+      const DUP = doubled.length ? DUP_QUERY : null;
 
       const clean = async function (table, query) {
         const all = await countRecords(table, { query: query });
