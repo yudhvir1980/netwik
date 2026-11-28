@@ -19,7 +19,7 @@ Revision 4 removes everything about building or repairing the ServiceNow instanc
 | A5 | ServiceNow is the data source. Claude is the model provider. It must be secure |
 | A6 | **Two accounts, `yudhvir` and `admin`**, both with full rights. No role model in this phase |
 | A7 | **Run state lives in ServiceNow**, in the `u_agent_run` and `u_agent_run_stage` tables |
-| A8 | **Basic authentication to ServiceNow** with a dedicated integration user |
+| A8 | **Basic authentication to ServiceNow as the instance's admin account**, by choice, because it is a developer instance that is rebuilt often. The code, not the account, limits what the website can write |
 | A9 | **Everything is publicly readable. Only execution is gated** (section 2) |
 | A10 | **Vulnerability Response is not on the instance**, so the seven flow tables are custom. They are defined in `lib/vuln-schema.js` and created by the loader |
 | A11 | **The website never changes the instance's shape or its estate.** It reads the CMDB, people, groups and tickets, and writes only to the seven flow tables. The instance is rebuilt often, so the website looks records up by name and never stores a `sys_id` between runs |
@@ -38,7 +38,7 @@ No anonymous visitor can cause a single token of spend or reach the ServiceNow i
 
 1. **No credential ever reaches a browser.** The console calls only `api` routes on the same origin. ServiceNow is never called from client code.
 2. **Secrets exist only as Vercel environment variables**, server side. `.env.example` lists them.
-3. **The integration user holds the narrowest rights that work:** web service access, read access to what the agents read, and write access only to the seven flow tables.
+3. **The code limits what can be written.** The website signs in as admin, so `lib/servicenow-write.js` is the only guard: it refuses any table outside the seven flow tables. Keep the admin password long and random.
 4. **A kill switch for spend.** `LIVE_CALLS_ENABLED` must be exactly `true` or no model call is made, whoever is signed in.
 5. **No model where code will do.** Most stages never call Claude (section 5).
 6. **Bounded calls.** Explicit `max_tokens` and effort on every call, and token usage stored with each run so spend is visible.
@@ -114,6 +114,6 @@ Changing `SESSION_SECRET` signs everyone out at once.
 
 ## 8. To connect a new instance
 
-1. In Vercel, set `SERVICENOW_INSTANCE` to the bare host, for example `dev123456.service-now.com`, and `SERVICENOW_USER` and `SERVICENOW_PASSWORD` for the integration user. Redeploy, because functions read environment variables at deploy time.
+1. In Vercel, set `SERVICENOW_INSTANCE` to the bare host, for example `dev123456.service-now.com`, and `SERVICENOW_USER` and `SERVICENOW_PASSWORD` for the admin account. Redeploy, because functions read environment variables at deploy time.
 2. Visit `/console.html`, sign in and press **Check the instance**. It lists anything not as `instance.md` describes.
 3. Press **Match the worked advisory**, and re-read the numbers the public pages quote: the estate counts in `assets/js/customer-data.js` and on `network.html`, and the real Cisco scenario in `assets/js/workflow-data.js` and on `workflow.html`.
