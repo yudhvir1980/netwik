@@ -10,9 +10,11 @@
  *     customer company. Do not round these to the design.
  *
  * The instance is built by the separate loader project and described in
- * docs/instance.md. The counts under `estate` were read from the previous
- * instance on 16 November 2026. That instance was lost; re-read every count
- * from the new one (the console's "Check the instance") before quoting it.
+ * docs/instance.md. The counts under `estate` come from the `estate` block
+ * of the console's "Check the instance", read on 28 November 2026. That
+ * block leaves out 1,019 duplicate devices (an old console copy of the eight
+ * AMER sites, named AM-), which the instance still held at the time. Without
+ * them the devices match the loader's design exactly.
  */
 (function () {
   'use strict';
@@ -186,32 +188,35 @@
 
   /* What the instance holds for the customer company. */
   var ESTATE = {
-    checked: '16 November 2026',
-    total: 3807,
+    checked: '28 November 2026',
+    total: 3811,
     kinds: [
       { key: 'ap', name: 'Wi-Fi access points', count: 3290, tone: 'green', does: 'The boxes on the ceiling that laptops and phones connect to.' },
       { key: 'switch', name: 'Switches', count: 426, tone: 'ink', does: 'Connect everything inside a building.' },
       { key: 'firewall', name: 'Firewalls', count: 42, tone: 'amber', does: 'Decide what traffic is allowed in and out.' },
-      { key: 'edge', name: 'WAN edge routers', count: 49, tone: 'blue', does: 'Connect each site to the others.' }
+      { key: 'edge', name: 'WAN edge routers', count: 53, tone: 'blue', does: 'Connect each site to the others.' }
     ],
     controllers: 36,
     makers: [
-      { name: 'Cisco', count: 3765, tone: 'ink' },
+      { name: 'Cisco', count: 3769, tone: 'ink' },
       { name: 'Palo Alto Networks', count: 42, tone: 'amber' }
     ],
-    internetFacing: 91,
-    models: 22,
-    links: 12,
+    internetFacing: 95,
+    /* Models used by the access points, switches, edges and firewalls. */
+    models: 18,
+    links: 68,
     sites: 31,
-    /* Whole-table counts. The instance also holds a few sample records of its
-       own, so the pages show these rounded and say so. */
+    /* Rounded, and the pages say so. Incidents, changes and problems are the
+       loader's history (by correlation_id); outages are those against the
+       customer's services; knowledge articles and capacity readings are whole
+       tables, which include the instance's own samples. */
     history: [
-      { name: 'Incidents', shown: 'About 1,000', what: 'Something broke or slowed down' },
-      { name: 'Changes', shown: 'About 400', what: 'Planned work on the network' },
-      { name: 'Outages', shown: 'About 500', what: 'Recorded periods of downtime' },
-      { name: 'Problems', shown: 'About 30', what: 'Root causes being chased' },
+      { name: 'Incidents', shown: 'About 4,500', what: 'Something broke or slowed down' },
+      { name: 'Changes', shown: 'About 1,500', what: 'Planned work on the network' },
+      { name: 'Outages', shown: 'About 950', what: 'Recorded periods of downtime' },
+      { name: 'Problems', shown: '7', what: 'Root causes being chased' },
       { name: 'Knowledge articles', shown: 'About 75', what: 'How-to notes for engineers' },
-      { name: 'Capacity readings', shown: 'About 35,000', what: 'Daily measurements of how full things are' }
+      { name: 'Capacity readings', shown: 'About 200,000', what: 'Daily measurements of how full things are' }
     ]
   };
 
